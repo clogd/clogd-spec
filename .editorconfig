@@ -1,0 +1,28 @@
+# https://editorconfig.org
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
+# The built vectors, the schema, npm, JavaScript and the workflows use two spaces; composer.json keeps four.
+[*.{json,yaml,yml,js,ts}]
+indent_size = 2
+
+[composer.json]
+indent_size = 4
+
+[{*.go,go.mod}]
+indent_style = tab
+
+# Prose and the grammar align text rather than indent it.
+[*.{md,ebnf}]
+indent_size = unset
+
+# Two trailing spaces are a line break in Markdown.
+[*.md]
+trim_trailing_whitespace = false

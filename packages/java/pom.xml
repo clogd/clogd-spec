@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>io.github.clogd</groupId>
+    <artifactId>clogd-spec</artifactId>
+    <version>0.1.0</version>
+    <packaging>jar</packaging>
+
+    <name>CLOGD conformance vectors</name>
+    <description>The CLOGD (Compact Log Directives) conformance vectors, for implementations' tests.</description>
+    <url>https://github.com/clogd/clogd-spec</url>
+
+    <licenses>
+        <license>
+            <name>MIT</name>
+            <url>https://opensource.org/license/mit</url>
+        </license>
+    </licenses>
+    <developers>
+        <developer>
+            <name>The CLOGD contributors</name>
+            <url>https://github.com/clogd/clogd-spec</url>
+        </developer>
+    </developers>
+    <scm>
+        <url>https://github.com/clogd/clogd-spec</url>
+        <connection>scm:git:https://github.com/clogd/clogd-spec.git</connection>
+    </scm>
+
+    <properties>
+        <maven.compiler.release>11</maven.compiler.release>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <version>5.11.4</version>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <!-- Flat layout: src/ and test/ hold the files directly, not in package folders. -->
+        <sourceDirectory>src</sourceDirectory>
+        <testSourceDirectory>test</testSourceDirectory>
+        <!-- The data lives at the repository root; the jar carries it under clogd/spec/. -->
+        <resources>
+            <resource>
+                <directory>${project.basedir}/../../conformance</directory>
+                <targetPath>clogd/spec/conformance</targetPath>
+                <includes>
+                    <include>vectors/*.json</include>
+                    <include>schema.json</include>
+                </includes>
+            </resource>
+            <resource>
+                <directory>${project.basedir}/../../spec</directory>
+                <targetPath>clogd/spec/spec</targetPath>
+                <includes><include>grammar.ebnf</include></includes>
+            </resource>
+            <resource>
+                <directory>${project.basedir}/../..</directory>
+                <targetPath>META-INF</targetPath>
+                <includes><include>LICENSE</include></includes>
+            </resource>
+        </resources>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>3.5.2</version>
+            </plugin>
+        </plugins>
+    </build>
+</project>

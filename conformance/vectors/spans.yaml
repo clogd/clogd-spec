@@ -1,0 +1,139 @@
+# yaml-language-server: $schema=../schema.json
+
+- name: span filters
+  profile: spans
+  env:
+    LOG_STDERR: warning, [request]=info, [db{table=orders}]=debug, {user=5}=debug
+  sink: stderr
+  cases:
+  - channel: x
+    level: info
+    spans:
+    - name: request
+    expect: true
+  - channel: x
+    level: info
+    expect: false
+  - channel: x
+    level: debug
+    spans:
+    - name: db
+      fields:
+        table: orders
+    - name: request
+    expect: true
+  - channel: x
+    level: debug
+    spans:
+    - name: db
+      fields:
+        table: users
+    expect: false
+  - channel: x
+    level: debug
+    fields:
+      user: 5
+    expect: true
+  - channel: x
+    level: debug
+    spans:
+    - name: request
+      fields:
+        user: 5
+    expect: false
+- name: a span block without a name tests any span
+  profile: spans
+  env:
+    LOG_STDERR: warning, [{user=5}]=debug
+  sink: stderr
+  cases:
+  - channel: x
+    level: debug
+    spans:
+    - name: request
+      fields:
+        user: 5
+    expect: true
+  - channel: x
+    level: debug
+    fields:
+      user: 5
+    expect: false
+- name: span and field blocks together
+  profile: spans
+  env:
+    LOG_STDERR: warning, app[request{user=5}]{action=save}=debug
+  sink: stderr
+  cases:
+  - channel: app
+    level: debug
+    fields:
+      action: save
+    spans:
+    - name: request
+      fields:
+        user: 5
+    expect: true
+  - channel: app
+    level: debug
+    fields:
+      action: save
+    expect: false
+  - channel: app
+    level: debug
+    spans:
+    - name: request
+      fields:
+        user: 5
+    expect: false
+- name: field filter in a span block without a span name
+  profile: spans
+  env:
+    LOG_STDERR: warning, [foo=bar]=debug
+  sink: stderr
+  diagnostics:
+  - E_INVALID_FIELD_BLOCK
+- name: span blocks are never joined by |
+  profile: spans
+  env:
+    LOG_STDERR: warning, [request|job]=debug
+  sink: stderr
+  diagnostics:
+  - E_INVALID_FIELD_BLOCK
+- name: a "#" in a span name needs quotes
+  profile: spans
+  on_error: drop
+  env:
+    LOG_STDERR: 'warning, [job#1]=debug, ["job#2"]=info'
+  sink: stderr
+  diagnostics: [E_INVALID_ITEM]
+  cases:
+  - channel: x
+    level: info
+    spans:
+    - name: 'job#2'
+    expect: true
+- name: a span name may be a glob
+  profile: spans
+  env:
+    LOG_STDERR: warning, [db*]=debug
+  sink: stderr
+  cases:
+  - {channel: x, level: debug, spans: [{name: db.query}], expect: true}
+  - {channel: x, level: debug, spans: [{name: request}], expect: false}
+- name: repeated span names keep their own fields
+  profile: spans
+  env:
+    LOG_STDERR: warning, [step{n=1}]=debug
+  sink: stderr
+  cases:
+  - {channel: x, level: debug, spans: [{name: step, fields: {n: 2}}, {name: step, fields: {n: 1}}], expect: true}
+  - {channel: x, level: debug, spans: [{name: step, fields: {n: 2}}], expect: false}
+- name: a veto with a span block
+  profile: spans
+  env:
+    LOG_STDERR: info, ![health_check]
+  sink: stderr
+  cases:
+  - {channel: x, level: info, spans: [{name: health_check}], expect: false}
+  - {channel: x, level: info, expect: true}

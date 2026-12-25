@@ -1,0 +1,25 @@
+{
+    "name": "clogd/spec",
+    "description": "The CLOGD (Compact Log Directives) conformance vectors, for implementations' tests.",
+    "type": "library",
+    "license": "MIT",
+    "keywords": ["logging", "configuration", "environment", "clogd", "conformance", "test-vectors"],
+    "homepage": "https://github.com/clogd/clogd-spec",
+    "support": {
+        "issues": "https://github.com/clogd/clogd-spec/issues",
+        "source": "https://github.com/clogd/clogd-spec"
+    },
+    "require": {
+        "php": ">=8.1"
+    },
+    "autoload": {
+        "classmap": ["packages/php/Spec.php"]
+    },
+    "archive": {
+        "exclude": [
+            "/conformance/build.py", "/conformance/vectors/*.yaml", "/spec/*.md", "/.editorconfig", "/.gitignore", "/.gitattributes", "/.github",
+            "/packages/php/SpecTest.php", "/packages/js", "/packages/rust", "/packages/python", "/packages/java",
+            "/package.json", "/Cargo.toml", "/pyproject.toml", "/go.mod", "/spec.go", "/spec_test.go", "/jitpack.yml"
+        ]
+    }
+}

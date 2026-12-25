@@ -1,0 +1,1498 @@
+[
+  {
+    "name": "group levels with post-filter",
+    "profile": "core",
+    "env": {
+      "LOG_SINKS": "file",
+      "LOG_GROUP_AUDIT": "info, user, content=notice",
+      "LOG_FILE": "off, @audit, content=off"
+    },
+    "sink": "file",
+    "cases": [
+      {
+        "channel": "user",
+        "level": "info",
+        "expect": true
+      },
+      {
+        "channel": "content",
+        "level": "emergency",
+        "expect": false
+      },
+      {
+        "channel": "runtime",
+        "level": "error",
+        "expect": false
+      }
+    ]
+  },
+  {
+    "name": "lead is a level, later bare words are channels",
+    "profile": "core",
+    "env": {
+      "LOG_STDERR": "off, error, debug"
+    },
+    "sink": "stderr",
+    "cases": [
+      {
+        "channel": "error",
+        "level": "trace",
+        "expect": true
+      },
+      {
+        "channel": "runtime",
+        "level": "error",
+        "expect": false
+      }
+    ]
+  },
+  {
+    "name": "diagnostics",
+    "profile": "core",
+    "on_error": "drop",
+    "env": {
+      "LOG_STDERR": "warnig, cron=loud, @missing=info"
+    },
+    "sink": "stderr",
+    "diagnostics": [
+      "E_UNKNOWN_LEVEL",
+      "E_UNKNOWN_LEVEL",
+      "E_UNKNOWN_GROUP"
+    ],
+    "effective": "warnig, cron=loud, @missing=info"
+  },
+  {
+    "name": "no context, context sinks unused",
+    "profile": "core",
+    "env": {
+      "LOG_SINKS": "stderr",
+      "LOG_SINKS_CLI": "stderr,file"
+    },
+    "sinks": [
+      "stderr"
+    ],
+    "diagnostics": []
+  },
+  {
+    "name": "dash and underscore are the same in names",
+    "profile": "core",
+    "env": {
+      "LOG_SINKS": "My-Sink",
+      "LOG_MY_SINK": "warning, @noisy-db",
+      "LOG_GROUP_NOISY_DB": "db=error"
+    },
+    "sinks": [
+      "my_sink"
+    ],
+    "sink": "my-sink",
+    "cases": [
+      {
+        "channel": "db",
+        "level": "warning",
+        "expect": false
+      },
+      {
+        "channel": "db",
+        "level": "error",
+        "expect": true
+      }
+    ]
+  },
+  {
+    "name": "non-ASCII sink name",
+    "profile": "core",
+    "on_error": "drop",
+    "env": {
+      "LOG_SINKS": "stderr,für"
+    },
+    "sinks": [
+      "stderr"
+    ],
+    "diagnostics": [
+      "E_INVALID_NAME"
+    ]
+  },
+  {
+    "name": "separators only between letters and digits",
+    "profile": "core",
+    "on_error": "drop",
+    "env": {
+      "LOG_SINKS": "stderr,audit-,audit--db"
+    },
+    "sinks": [
+      "stderr"
+    ],
+    "diagnostics": [
+      "E_INVALID_NAME",
+      "E_INVALID_NAME"
+    ]
+  },
+  {
+    "name": "channel hierarchy",
+    "profile": "core",
+    "separator": ".",
+    "env": {
+      "LOG_STDERR": "warning, orders=debug, orders.legacy=error"
+    },
+    "sink": "stderr",
+    "cases": [
+      {
+        "channel": "orders.payment",
+        "level": "debug",
+        "expect": true
+      },
+      {
+        "channel": "orders.legacy.import",
+        "level": "warning",
+        "expect": false
+      },
+      {
+        "channel": "orderservice",
+        "level": "debug",
+        "expect": false
+      }
+    ]
+  },
+  {
+    "name": "unsupported field block is dropped, unsupported veto stops the sink",
+    "profile": "core",
+    "on_error": "block",
+    "implements": [
+      "core"
+    ],
+    "env": {
+      "LOG_SINKS": "stderr,file",
+      "LOG_STDERR": "warning, app=info, app{uid=1}=debug",
+      "LOG_FILE": "info, !{uid=1}"
+    },
+    "sinks": [
+      "stderr"
+    ],
+    "sink": "stderr",
+    "diagnostics": [
+      "E_UNSUPPORTED",
+      "E_UNSUPPORTED"
+    ],
+    "cases": [
+      {
+        "channel": "app",
+        "level": "info",
+        "fields": {
+          "uid": 1
+        },
+        "expect": true
+      },
+      {
+        "channel": "app",
+        "level": "debug",
+        "fields": {
+          "uid": 1
+        },
+        "expect": false
+      }
+    ]
+  },
+  {
+    "name": "level range splits stdout and stderr",
+    "profile": "core",
+    "env": {
+      "LOG_SINKS": "stdout,stderr",
+      "LOG_STDOUT": "info..warning",
+      "LOG_STDERR": "error"
+    },
+    "sink": "stdout",
+    "cases": [
+      {
+        "channel": "app",
+        "level": "debug",
+        "expect": false
+      },
+      {
+        "channel": "app",
+        "level": "info",
+        "expect": true
+      },
+      {
+        "channel": "app",
+        "level": "warning",
+        "expect": true
+      },
+      {
+        "channel": "app",
+        "level": "error",
+        "expect": false
+      }
+    ]
+  },
+  {
+    "name": "level range on one channel",
+    "profile": "core",
+    "env": {
+      "LOG_STDERR": "info, app=debug..info"
+    },
+    "sink": "stderr",
+    "cases": [
+      {
+        "channel": "app",
+        "level": "debug",
+        "expect": true
+      },
+      {
+        "channel": "app",
+        "level": "notice",
+        "expect": false
+      },
+      {
+        "channel": "app",
+        "level": "warning",
+        "expect": false
+      },
+      {
+        "channel": "runtime",
+        "level": "warning",
+        "expect": true
+      },
+      {
+        "channel": "runtime",
+        "level": "debug",
+        "expect": false
+      }
+    ]
+  },
+  {
+    "name": "level range in a group",
+    "profile": "core",
+    "env": {
+      "LOG_GROUP_QUIET": "trace..info, cron, mail",
+      "LOG_STDERR": "warning, @quiet"
+    },
+    "sink": "stderr",
+    "cases": [
+      {
+        "channel": "cron",
+        "level": "debug",
+        "expect": true
+      },
+      {
+        "channel": "cron",
+        "level": "error",
+        "expect": false
+      },
+      {
+        "channel": "runtime",
+        "level": "error",
+        "expect": true
+      }
+    ]
+  },
+  {
+    "name": "invalid level ranges",
+    "profile": "core",
+    "env": {
+      "LOG_STDERR": "info, app=warning..info, cron=off..error, mail=info.., db=debug..loud"
+    },
+    "sink": "stderr",
+    "diagnostics": [
+      "E_INVALID_LEVEL_RANGE",
+      "E_INVALID_LEVEL_RANGE",
+      "E_INVALID_LEVEL_RANGE",
+      "E_UNKNOWN_LEVEL"
+    ]
+  },
+  {
+    "name": "a colon before whitespace means a missing semicolon",
+    "profile": "core",
+    "env": {
+      "LOG": "stderr: info, file: error"
+    },
+    "sink": "stderr",
+    "diagnostics": [
+      "E_MISSING_SEPARATOR"
+    ]
+  },
+  {
+    "name": "a line break inside an item means a missing semicolon",
+    "profile": "core",
+    "env": {
+      "LOG": "stderr: info\nfile: error"
+    },
+    "sink": "stderr",
+    "diagnostics": [
+      "E_MISSING_SEPARATOR"
+    ]
+  },
+  {
+    "name": "colons belong to channel names",
+    "profile": "core",
+    "env": {
+      "LOG_STDERR": "warning, hyper::proto=debug, app:db=info"
+    },
+    "sink": "stderr",
+    "diagnostics": [],
+    "cases": [
+      {
+        "channel": "hyper::proto",
+        "level": "debug",
+        "expect": true
+      },
+      {
+        "channel": "hyper",
+        "level": "debug",
+        "expect": false
+      },
+      {
+        "channel": "app:db",
+        "level": "info",
+        "expect": true
+      }
+    ]
+  },
+  {
+    "name": "colons in channel names inside a section",
+    "profile": "core",
+    "env": {
+      "LOG": "stderr: warning, my_crate::db::pool=trace"
+    },
+    "sink": "stderr",
+    "diagnostics": [],
+    "cases": [
+      {
+        "channel": "my_crate::db::pool",
+        "level": "trace",
+        "expect": true
+      },
+      {
+        "channel": "my_crate::db",
+        "level": "debug",
+        "expect": false
+      }
+    ]
+  },
+  {
+    "name": "quoted channel names",
+    "profile": "core",
+    "env": {
+      "LOG_STDERR": "warning, \"legacy/import, v2\"=debug, \"a*\"=info, \"x: y\"=debug"
+    },
+    "sink": "stderr",
+    "diagnostics": [],
+    "cases": [
+      {
+        "channel": "legacy/import, v2",
+        "level": "debug",
+        "expect": true
+      },
+      {
+        "channel": "a*",
+        "level": "info",
+        "expect": true
+      },
+      {
+        "channel": "abc",
+        "level": "info",
+        "expect": false
+      },
+      {
+        "channel": "x: y",
+        "level": "debug",
+        "expect": true
+      }
+    ]
+  },
+  {
+    "name": "a quote covers the whole channel name",
+    "profile": "core",
+    "env": {
+      "LOG_STDERR": "warning, x\"a\"=debug, \"\"=debug"
+    },
+    "sink": "stderr",
+    "diagnostics": [
+      "E_INVALID_ITEM",
+      "E_INVALID_ITEM"
+    ]
+  },
+  {
+    "name": "a value may span lines",
+    "profile": "core",
+    "env": {
+      "LOG_STDERR": "warning,\n  app=debug,\n\n  app.cache=error"
+    },
+    "sink": "stderr",
+    "diagnostics": [],
+    "cases": [
+      {
+        "channel": "app",
+        "level": "debug",
+        "expect": true
+      },
+      {
+        "channel": "app.cache",
+        "level": "warning",
+        "expect": false
+      },
+      {
+        "channel": "other",
+        "level": "info",
+        "expect": false
+      }
+    ]
+  },
+  {
+    "name": "comment lines",
+    "profile": "core",
+    "env": {
+      "LOG": "# sinks for production\nstderr: warning,\n  # noisy, keep it quiet\n  app=error;\n#stdout: debug\nfile: info"
+    },
+    "sink": "stderr",
+    "diagnostics": [],
+    "cases": [
+      {
+        "channel": "app",
+        "level": "warning",
+        "expect": false
+      },
+      {
+        "channel": "other",
+        "level": "warning",
+        "expect": true
+      }
+    ]
+  },
+  {
+    "name": "comment lines leave other sinks alone",
+    "profile": "core",
+    "env": {
+      "LOG": "# sinks for production\nstderr: warning,\n  # noisy, keep it quiet\n  app=error;\n#stdout: debug\nfile: info"
+    },
+    "sink": "stdout",
+    "diagnostics": [],
+    "cases": [
+      {
+        "channel": "app",
+        "level": "emergency",
+        "expect": false
+      }
+    ]
+  },
+  {
+    "name": "a \"#\" outside quotes is reserved",
+    "profile": "core",
+    "env": {
+      "LOG_STDERR": "warning, app#1=debug, app #2=info"
+    },
+    "sink": "stderr",
+    "diagnostics": [
+      "E_INVALID_ITEM",
+      "E_INVALID_ITEM"
+    ]
+  },
+  {
+    "name": "a quoted name may hold \"#\"",
+    "profile": "core",
+    "env": {
+      "LOG_STDERR": "warning, \"app#1\"=debug"
+    },
+    "sink": "stderr",
+    "diagnostics": [],
+    "cases": [
+      {
+        "channel": "app#1",
+        "level": "debug",
+        "expect": true
+      }
+    ]
+  },
+  {
+    "name": "errors refuse the configuration",
+    "profile": "core",
+    "env": {
+      "LOG_SINKS": "stderr,file",
+      "LOG_STDERR": "info, !app=debug",
+      "LOG_FILE": "warnig"
+    },
+    "diagnostics": [
+      "E_INVALID_ITEM",
+      "E_UNKNOWN_LEVEL"
+    ]
+  },
+  {
+    "name": "under block, an invalid veto stops its sink",
+    "profile": "core",
+    "on_error": "block",
+    "env": {
+      "LOG_SINKS": "stderr,file",
+      "LOG_STDERR": "info, !app=debug",
+      "LOG_FILE": "info"
+    },
+    "sinks": [
+      "file"
+    ],
+    "diagnostics": [
+      "E_INVALID_ITEM"
+    ]
+  },
+  {
+    "name": "under drop, an invalid veto is dropped",
+    "profile": "core",
+    "on_error": "drop",
+    "env": {
+      "LOG_SINKS": "stderr,file",
+      "LOG_STDERR": "info, !app=debug",
+      "LOG_FILE": "info"
+    },
+    "sinks": [
+      "stderr",
+      "file"
+    ],
+    "sink": "stderr",
+    "diagnostics": [
+      "E_INVALID_ITEM"
+    ],
+    "cases": [
+      {
+        "channel": "app",
+        "level": "info",
+        "expect": true
+      }
+    ]
+  },
+  {
+    "name": "under block, other errors are dropped",
+    "profile": "core",
+    "on_error": "block",
+    "env": {
+      "LOG_STDERR": "info, cron=loud"
+    },
+    "sinks": [
+      "stderr"
+    ],
+    "sink": "stderr",
+    "diagnostics": [
+      "E_UNKNOWN_LEVEL"
+    ],
+    "cases": [
+      {
+        "channel": "cron",
+        "level": "info",
+        "expect": true
+      }
+    ]
+  },
+  {
+    "name": "under drop, an unsupported veto is dropped too",
+    "profile": "core",
+    "implements": [
+      "core"
+    ],
+    "on_error": "drop",
+    "env": {
+      "LOG_STDERR": "info, !{uid=1}"
+    },
+    "sinks": [
+      "stderr"
+    ],
+    "sink": "stderr",
+    "diagnostics": [
+      "E_UNSUPPORTED"
+    ],
+    "cases": [
+      {
+        "channel": "runtime",
+        "level": "info",
+        "fields": {
+          "uid": 1
+        },
+        "expect": true
+      }
+    ]
+  },
+  {
+    "name": "fatal is an alias of emergency",
+    "profile": "core",
+    "env": {
+      "LOG_STDERR": "fatal, app=critical..alert"
+    },
+    "sink": "stderr",
+    "diagnostics": [],
+    "cases": [
+      {
+        "channel": "x",
+        "level": "emergency",
+        "expect": true
+      },
+      {
+        "channel": "x",
+        "level": "alert",
+        "expect": false
+      },
+      {
+        "channel": "app",
+        "level": "critical",
+        "expect": true
+      },
+      {
+        "channel": "app",
+        "level": "alert",
+        "expect": true
+      },
+      {
+        "channel": "app",
+        "level": "fatal",
+        "expect": false
+      }
+    ]
+  },
+  {
+    "name": "channel vetoes",
+    "profile": "core",
+    "env": {
+      "LOG_STDERR": "debug, app=error, !runtime|\"legacy/import\", !cron*"
+    },
+    "sink": "stderr",
+    "diagnostics": [],
+    "cases": [
+      {
+        "channel": "runtime",
+        "level": "emergency",
+        "expect": false
+      },
+      {
+        "channel": "legacy/import",
+        "level": "error",
+        "expect": false
+      },
+      {
+        "channel": "cron.daily",
+        "level": "error",
+        "expect": false
+      },
+      {
+        "channel": "app",
+        "level": "error",
+        "expect": true
+      },
+      {
+        "channel": "mail",
+        "level": "debug",
+        "expect": true
+      }
+    ]
+  },
+  {
+    "name": "a veto names channels, not groups",
+    "profile": "core",
+    "on_error": "drop",
+    "env": {
+      "LOG_GROUP_NOISE": "cron",
+      "LOG_STDERR": "info, !@noise"
+    },
+    "sink": "stderr",
+    "diagnostics": [
+      "E_INVALID_ITEM"
+    ],
+    "cases": [
+      {
+        "channel": "cron",
+        "level": "info",
+        "expect": true
+      }
+    ]
+  },
+  {
+    "name": "a veto in a group definition",
+    "profile": "core",
+    "on_error": "drop",
+    "env": {
+      "LOG_GROUP_NOISE": "info, cron, !runtime",
+      "LOG_STDERR": "info, @noise"
+    },
+    "sink": "stderr",
+    "diagnostics": [
+      "E_VETO_IN_GROUP"
+    ],
+    "cases": [
+      {
+        "channel": "runtime",
+        "level": "info",
+        "expect": true
+      }
+    ]
+  },
+  {
+    "name": "unbalanced brackets or quotes",
+    "profile": "core",
+    "on_error": "drop",
+    "env": {
+      "LOG_STDERR": "info, \"app=debug"
+    },
+    "sink": "stderr",
+    "diagnostics": [
+      "E_UNBALANCED",
+      "E_INVALID_ITEM"
+    ]
+  },
+  {
+    "name": "an empty name is skipped",
+    "profile": "core",
+    "on_error": "drop",
+    "env": {
+      "LOG_STDERR": "info, a||b=debug"
+    },
+    "sink": "stderr",
+    "diagnostics": [
+      "E_EMPTY_NAME"
+    ],
+    "cases": [
+      {
+        "channel": "a",
+        "level": "debug",
+        "expect": true
+      },
+      {
+        "channel": "b",
+        "level": "debug",
+        "expect": true
+      }
+    ]
+  },
+  {
+    "name": "an empty name in a veto drops the veto",
+    "profile": "core",
+    "on_error": "drop",
+    "env": {
+      "LOG_STDERR": "info, !runtime|"
+    },
+    "sink": "stderr",
+    "diagnostics": [
+      "E_EMPTY_NAME"
+    ],
+    "cases": [
+      {
+        "channel": "runtime",
+        "level": "info",
+        "expect": true
+      }
+    ]
+  },
+  {
+    "name": "a recursive group",
+    "profile": "core",
+    "on_error": "drop",
+    "env": {
+      "LOG_GROUP_A": "info, x, @b",
+      "LOG_GROUP_B": "info, y, @a",
+      "LOG_STDERR": "warning, @a"
+    },
+    "sink": "stderr",
+    "diagnostics": [
+      "E_RECURSIVE_GROUP"
+    ],
+    "cases": [
+      {
+        "channel": "x",
+        "level": "info",
+        "expect": true
+      },
+      {
+        "channel": "y",
+        "level": "info",
+        "expect": true
+      },
+      {
+        "channel": "z",
+        "level": "info",
+        "expect": false
+      }
+    ]
+  },
+  {
+    "name": "a section without a key",
+    "profile": "core",
+    "on_error": "drop",
+    "env": {
+      "LOG": "info; stderr: debug"
+    },
+    "sink": "stderr",
+    "diagnostics": [
+      "E_SECTION_NO_KEY"
+    ],
+    "cases": [
+      {
+        "channel": "x",
+        "level": "debug",
+        "expect": true
+      }
+    ]
+  },
+  {
+    "name": "a section with an empty key",
+    "profile": "core",
+    "on_error": "drop",
+    "env": {
+      "LOG": "stderr|: info"
+    },
+    "diagnostics": [
+      "E_SECTION_EMPTY_KEY"
+    ]
+  },
+  {
+    "name": "a section that names sinks and groups",
+    "profile": "core",
+    "on_error": "drop",
+    "env": {
+      "LOG": "stderr|@noise: info"
+    },
+    "diagnostics": [
+      "E_SECTION_MIXED_KEYS"
+    ]
+  },
+  {
+    "name": "a reserved word is not a sink",
+    "profile": "core",
+    "on_error": "drop",
+    "env": {
+      "LOG_SINKS": "stderr,level"
+    },
+    "sinks": [
+      "stderr"
+    ],
+    "diagnostics": [
+      "E_RESERVED_SINK"
+    ]
+  },
+  {
+    "name": "the context selects its sink list",
+    "profile": "core",
+    "context": "cli",
+    "env": {
+      "LOG_SINKS": "stderr",
+      "LOG_SINKS_CLI": "stderr,file"
+    },
+    "sinks": [
+      "stderr",
+      "file"
+    ],
+    "diagnostics": []
+  },
+  {
+    "name": "LOG_CONTEXT overrides the integration's context",
+    "profile": "core",
+    "context": "web",
+    "env": {
+      "LOG_CONTEXT": "cli",
+      "LOG_SINKS_WEB": "stderr",
+      "LOG_SINKS_CLI": "file"
+    },
+    "sinks": [
+      "file"
+    ],
+    "diagnostics": []
+  },
+  {
+    "name": "LOG_LEVEL is the base of every sink",
+    "profile": "core",
+    "env": {
+      "LOG_LEVEL": "error",
+      "LOG_SINKS": "stderr,file",
+      "LOG_FILE": "debug"
+    },
+    "sink": "stderr",
+    "diagnostics": [],
+    "cases": [
+      {
+        "channel": "x",
+        "level": "warning",
+        "expect": false
+      },
+      {
+        "channel": "x",
+        "level": "error",
+        "expect": true
+      }
+    ]
+  },
+  {
+    "name": "a sink's own lead overrides LOG_LEVEL",
+    "profile": "core",
+    "env": {
+      "LOG_LEVEL": "error",
+      "LOG_SINKS": "stderr,file",
+      "LOG_FILE": "debug"
+    },
+    "sink": "file",
+    "diagnostics": [],
+    "cases": [
+      {
+        "channel": "x",
+        "level": "debug",
+        "expect": true
+      }
+    ]
+  },
+  {
+    "name": "an invalid LOG_LEVEL is ignored",
+    "profile": "core",
+    "on_error": "drop",
+    "env": {
+      "LOG_LEVEL": "loud"
+    },
+    "sink": "stderr",
+    "diagnostics": [
+      "E_UNKNOWN_LEVEL"
+    ],
+    "cases": [
+      {
+        "channel": "x",
+        "level": "warning",
+        "expect": true
+      },
+      {
+        "channel": "x",
+        "level": "info",
+        "expect": false
+      }
+    ]
+  },
+  {
+    "name": "LOG_LEVEL takes no range",
+    "profile": "core",
+    "on_error": "drop",
+    "env": {
+      "LOG_LEVEL": "info..error"
+    },
+    "sink": "stderr",
+    "diagnostics": [
+      "E_UNKNOWN_LEVEL"
+    ],
+    "cases": [
+      {
+        "channel": "x",
+        "level": "info",
+        "expect": false
+      }
+    ]
+  },
+  {
+    "name": "LOG_<SINK> replaces its LOG section, vetoes included",
+    "profile": "core",
+    "env": {
+      "LOG": "stderr: debug, !runtime",
+      "LOG_STDERR": "info"
+    },
+    "sink": "stderr",
+    "diagnostics": [],
+    "cases": [
+      {
+        "channel": "runtime",
+        "level": "info",
+        "expect": true
+      },
+      {
+        "channel": "x",
+        "level": "debug",
+        "expect": false
+      }
+    ]
+  },
+  {
+    "name": "a group section in LOG",
+    "profile": "core",
+    "env": {
+      "LOG": "@noise: off, cron; stderr: info, @noise"
+    },
+    "sink": "stderr",
+    "diagnostics": [],
+    "cases": [
+      {
+        "channel": "cron",
+        "level": "emergency",
+        "expect": false
+      },
+      {
+        "channel": "x",
+        "level": "info",
+        "expect": true
+      }
+    ]
+  },
+  {
+    "name": "a section for several sinks",
+    "profile": "core",
+    "env": {
+      "LOG_SINKS": "stderr,file",
+      "LOG": "stderr|file: error"
+    },
+    "sink": "file",
+    "diagnostics": [],
+    "cases": [
+      {
+        "channel": "x",
+        "level": "error",
+        "expect": true
+      },
+      {
+        "channel": "x",
+        "level": "warning",
+        "expect": false
+      }
+    ]
+  },
+  {
+    "name": "an empty section uses the base level",
+    "profile": "core",
+    "env": {
+      "LOG_LEVEL": "error",
+      "LOG_SINKS": "stderr,file",
+      "LOG": "stderr:; file: debug"
+    },
+    "sink": "stderr",
+    "diagnostics": [],
+    "cases": [
+      {
+        "channel": "x",
+        "level": "warning",
+        "expect": false
+      },
+      {
+        "channel": "x",
+        "level": "error",
+        "expect": true
+      }
+    ]
+  },
+  {
+    "name": "LOG_SINKS decides, a section adds no sink",
+    "profile": "core",
+    "env": {
+      "LOG_SINKS": "stderr",
+      "LOG": "stderr: info; file: debug"
+    },
+    "sinks": [
+      "stderr"
+    ],
+    "diagnostics": []
+  },
+  {
+    "name": "without LOG_SINKS the sections name the sinks",
+    "profile": "core",
+    "env": {
+      "LOG": "file: info"
+    },
+    "sinks": [
+      "file"
+    ],
+    "diagnostics": []
+  },
+  {
+    "name": "without any sink list, stderr",
+    "profile": "core",
+    "env": {
+      "LOG_STDERR": "info"
+    },
+    "sinks": [
+      "stderr"
+    ],
+    "diagnostics": []
+  },
+  {
+    "name": "exact beats glob, longer prefix beats shorter, later beats earlier",
+    "profile": "core",
+    "env": {
+      "LOG_STDERR": "warning, app*=error, app.c*=debug, app.cache=info, x=debug, x=error"
+    },
+    "sink": "stderr",
+    "diagnostics": [],
+    "cases": [
+      {
+        "channel": "app.cache",
+        "level": "debug",
+        "expect": false
+      },
+      {
+        "channel": "app.cache",
+        "level": "info",
+        "expect": true
+      },
+      {
+        "channel": "app.cron",
+        "level": "debug",
+        "expect": true
+      },
+      {
+        "channel": "app.x",
+        "level": "warning",
+        "expect": false
+      },
+      {
+        "channel": "app.x",
+        "level": "error",
+        "expect": true
+      },
+      {
+        "channel": "x",
+        "level": "warning",
+        "expect": false
+      }
+    ]
+  },
+  {
+    "name": "? matches one character",
+    "profile": "core",
+    "env": {
+      "LOG_STDERR": "warning, ap?=debug"
+    },
+    "sink": "stderr",
+    "diagnostics": [],
+    "cases": [
+      {
+        "channel": "app",
+        "level": "debug",
+        "expect": true
+      },
+      {
+        "channel": "apps",
+        "level": "debug",
+        "expect": false
+      },
+      {
+        "channel": "ap",
+        "level": "debug",
+        "expect": false
+      }
+    ]
+  },
+  {
+    "name": "level aliases, in any case",
+    "profile": "core",
+    "env": {
+      "LOG_STDERR": "WARN, a=Err, b=crit, c=emerg, d=none, e=all"
+    },
+    "sink": "stderr",
+    "diagnostics": [],
+    "cases": [
+      {
+        "channel": "x",
+        "level": "warning",
+        "expect": true
+      },
+      {
+        "channel": "x",
+        "level": "info",
+        "expect": false
+      },
+      {
+        "channel": "a",
+        "level": "error",
+        "expect": true
+      },
+      {
+        "channel": "a",
+        "level": "warning",
+        "expect": false
+      },
+      {
+        "channel": "b",
+        "level": "critical",
+        "expect": true
+      },
+      {
+        "channel": "b",
+        "level": "error",
+        "expect": false
+      },
+      {
+        "channel": "c",
+        "level": "emergency",
+        "expect": true
+      },
+      {
+        "channel": "c",
+        "level": "alert",
+        "expect": false
+      },
+      {
+        "channel": "d",
+        "level": "emergency",
+        "expect": false
+      },
+      {
+        "channel": "e",
+        "level": "trace",
+        "expect": true
+      }
+    ]
+  },
+  {
+    "name": "empty items are ignored",
+    "profile": "core",
+    "env": {
+      "LOG_STDERR": "info,, app=debug,"
+    },
+    "sink": "stderr",
+    "diagnostics": [],
+    "effective": "info,, app=debug,",
+    "cases": [
+      {
+        "channel": "app",
+        "level": "debug",
+        "expect": true
+      }
+    ]
+  },
+  {
+    "name": "multiple names share one level",
+    "profile": "core",
+    "env": {
+      "LOG_STDERR": "warning, cron|queue=debug"
+    },
+    "sink": "stderr",
+    "diagnostics": [],
+    "cases": [
+      {
+        "channel": "cron",
+        "level": "debug",
+        "expect": true
+      },
+      {
+        "channel": "queue",
+        "level": "debug",
+        "expect": true
+      },
+      {
+        "channel": "app",
+        "level": "debug",
+        "expect": false
+      },
+      {
+        "channel": "app",
+        "level": "warning",
+        "expect": true
+      }
+    ]
+  },
+  {
+    "name": "the empty channel matches * but no name",
+    "profile": "core",
+    "env": {
+      "LOG_STDERR": "warning, app=debug, *=info"
+    },
+    "sink": "stderr",
+    "diagnostics": [],
+    "cases": [
+      {
+        "channel": "",
+        "level": "info",
+        "expect": true
+      },
+      {
+        "channel": "",
+        "level": "debug",
+        "expect": false
+      },
+      {
+        "channel": "app",
+        "level": "debug",
+        "expect": true
+      }
+    ]
+  },
+  {
+    "name": "a glob below an ancestor beats the ancestor",
+    "profile": "core",
+    "separator": ".",
+    "env": {
+      "LOG_STDERR": "warning, orders=debug, orders.pay*=error"
+    },
+    "sink": "stderr",
+    "diagnostics": [],
+    "cases": [
+      {
+        "channel": "orders.payment",
+        "level": "warning",
+        "expect": false
+      },
+      {
+        "channel": "orders.payment",
+        "level": "error",
+        "expect": true
+      },
+      {
+        "channel": "orders.refund",
+        "level": "debug",
+        "expect": true
+      }
+    ]
+  },
+  {
+    "name": "globs never follow the hierarchy",
+    "profile": "core",
+    "separator": ".",
+    "env": {
+      "LOG_STDERR": "warning, order?=debug"
+    },
+    "sink": "stderr",
+    "diagnostics": [],
+    "cases": [
+      {
+        "channel": "orders",
+        "level": "debug",
+        "expect": true
+      },
+      {
+        "channel": "orders.payment",
+        "level": "debug",
+        "expect": false
+      }
+    ]
+  },
+  {
+    "name": "a quoted ancestor with separator /",
+    "profile": "core",
+    "separator": "/",
+    "env": {
+      "LOG_STDERR": "warning, \"api/orders\"=debug"
+    },
+    "sink": "stderr",
+    "diagnostics": [],
+    "cases": [
+      {
+        "channel": "api/orders/refund",
+        "level": "debug",
+        "expect": true
+      },
+      {
+        "channel": "api/ordersx",
+        "level": "debug",
+        "expect": false
+      },
+      {
+        "channel": "api",
+        "level": "debug",
+        "expect": false
+      }
+    ]
+  },
+  {
+    "name": "a veto follows the hierarchy",
+    "profile": "core",
+    "separator": ".",
+    "env": {
+      "LOG_STDERR": "debug, !orders"
+    },
+    "sink": "stderr",
+    "diagnostics": [],
+    "cases": [
+      {
+        "channel": "orders.payment",
+        "level": "error",
+        "expect": false
+      },
+      {
+        "channel": "ordersx",
+        "level": "error",
+        "expect": true
+      }
+    ]
+  },
+  {
+    "name": "a separator of two characters",
+    "profile": "core",
+    "separator": "::",
+    "env": {
+      "LOG_STDERR": "warning, hyper::proto=debug"
+    },
+    "sink": "stderr",
+    "diagnostics": [],
+    "cases": [
+      {
+        "channel": "hyper::proto::h1",
+        "level": "debug",
+        "expect": true
+      },
+      {
+        "channel": "hyper::protocol",
+        "level": "debug",
+        "expect": false
+      }
+    ]
+  },
+  {
+    "name": "a longer literal prefix beats more literal characters",
+    "profile": "core",
+    "env": {
+      "LOG_STDERR": "warning, orders*=debug, *.payment=error"
+    },
+    "sink": "stderr",
+    "diagnostics": [],
+    "cases": [
+      {
+        "channel": "orders.payment",
+        "level": "debug",
+        "expect": true
+      },
+      {
+        "channel": "billing.payment",
+        "level": "warning",
+        "expect": false
+      },
+      {
+        "channel": "billing.payment",
+        "level": "error",
+        "expect": true
+      }
+    ]
+  },
+  {
+    "name": "on an equal prefix, more literal characters win",
+    "profile": "core",
+    "env": {
+      "LOG_STDERR": "warning, ord*=debug, ord*.pay*=error"
+    },
+    "sink": "stderr",
+    "diagnostics": [],
+    "cases": [
+      {
+        "channel": "orders.payment",
+        "level": "warning",
+        "expect": false
+      },
+      {
+        "channel": "orders.payment",
+        "level": "error",
+        "expect": true
+      },
+      {
+        "channel": "orders.refund",
+        "level": "debug",
+        "expect": true
+      }
+    ]
+  },
+  {
+    "name": "a trailing separator makes no descendant",
+    "profile": "core",
+    "separator": ".",
+    "env": {
+      "LOG_STDERR": "warning, app=debug"
+    },
+    "sink": "stderr",
+    "diagnostics": [],
+    "cases": [
+      {
+        "channel": "app.db",
+        "level": "debug",
+        "expect": true
+      },
+      {
+        "channel": "app.",
+        "level": "debug",
+        "expect": false
+      },
+      {
+        "channel": ".app",
+        "level": "debug",
+        "expect": false
+      }
+    ]
+  }
+]

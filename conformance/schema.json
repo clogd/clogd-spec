@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://clogd.github.io/spec/0.1/schema.json",
+  "title": "CLOGD conformance vectors",
+  "type": "array",
+  "items": { "$ref": "#/$defs/vector" },
+  "$defs": {
+    "vector": {
+      "type": "object",
+      "required": ["name", "profile", "env"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "profile": { "$ref": "#/$defs/profile" },
+        "implements": { "type": "array", "items": { "$ref": "#/$defs/profile" }, "minItems": 1, "uniqueItems": true },
+        "env": { "type": "object", "additionalProperties": { "type": "string" } },
+        "context": { "type": "string" },
+        "on_error": { "enum": ["throw", "block", "drop"], "description": "what errors do; throw when absent" },
+        "regex": { "enum": ["portable", "native"], "description": "the regex dialect; portable (the RE2-compatible subset) when absent" },
+        "separator": { "type": "string", "minLength": 1 },
+        "sinks": { "type": "array", "items": { "type": "string" } },
+        "sink": { "type": "string" },
+        "diagnostics": { "type": "array", "items": { "type": "string", "pattern": "^[EW]_[A-Z_]+$" } },
+        "effective": { "type": "string" },
+        "cases": { "type": "array", "items": { "$ref": "#/$defs/case" }, "minItems": 1 }
+      },
+      "dependentRequired": { "cases": ["sink"], "effective": ["sink"] }
+    },
+    "profile": { "enum": ["core", "fields", "patterns", "spans"] },
+    "case": {
+      "type": "object",
+      "required": ["channel", "level", "expect"],
+      "additionalProperties": false,
+      "properties": {
+        "channel": { "type": "string" },
+        "level": { "type": "string" },
+        "expect": { "type": "boolean" },
+        "message": { "type": "string" },
+        "template": { "type": "string" },
+        "fields": { "type": "object" },
+        "spans": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name"],
+            "additionalProperties": false,
+            "properties": { "name": { "type": "string" }, "fields": { "type": "object" } }
+          }
+        }
+      }
+    }
+  }
+}

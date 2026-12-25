@@ -1,0 +1,337 @@
+# yaml-language-server: $schema=../schema.json
+
+- name: pattern items
+  profile: patterns
+  env:
+    LOG_STDERR: info, !~"^Health check", ~"^Saved", ~"^Deleted"
+  sink: stderr
+  cases:
+  - channel: x
+    level: info
+    template: Saved node
+    expect: true
+  - channel: x
+    level: info
+    template: Deleted node
+    expect: true
+  - channel: x
+    level: info
+    template: Health check ok
+    expect: false
+  - channel: x
+    level: info
+    template: Cron ran
+    expect: false
+- name: directive patterns select, they do not drop
+  profile: patterns
+  env:
+    LOG_STDERR: info, user=debug, user~"^Login"=warning, runtime~"^Deprecated"=off
+  sink: stderr
+  cases:
+  - channel: user
+    level: debug
+    template: Login ok
+    expect: false
+  - channel: user
+    level: warning
+    template: Login failed
+    expect: true
+  - channel: user
+    level: debug
+    template: Profile saved
+    expect: true
+  - channel: runtime
+    level: error
+    template: 'Deprecated: x'
+    expect: false
+  - channel: runtime
+    level: error
+    template: Fatal error
+    expect: true
+- name: pattern items in a group
+  profile: patterns
+  env:
+    LOG_GROUP_NOISE: '!~"^Health check"'
+    LOG_STDERR: info, @noise
+  sink: stderr
+  cases:
+  - channel: x
+    level: info
+    template: Health check ok
+    expect: false
+  - channel: x
+    level: info
+    template: Saved node
+    expect: true
+- name: rust regex suffix
+  profile: patterns
+  env:
+    LOG_STDERR: info,hyper=warn/^GET /api
+  sink: stderr
+  cases:
+  - channel: hyper
+    level: warning
+    template: GET /api/x
+    expect: true
+  - channel: hyper
+    level: info
+    template: GET /api/x
+    expect: false
+  - channel: x
+    level: info
+    template: GET /api/y
+    expect: true
+  - channel: x
+    level: info
+    template: Saved node
+    expect: false
+- name: pattern item with a level
+  profile: patterns
+  env:
+    LOG_STDERR: info, ~"x"=debug
+  sink: stderr
+  diagnostics:
+  - E_INVALID_ITEM
+- name: filtered rules beat channel rules
+  profile: patterns
+  implements: [core, fields, patterns]   # the last rule has a field block
+  env:
+    LOG_STDERR: warning, app=info, *~"User"=off, app~"User"=debug, app{uid=1}~"User"=error
+  sink: stderr
+  cases:
+  - channel: app
+    level: info
+    template: Saved
+    expect: true
+  - channel: app
+    level: debug
+    template: User 5
+    fields:
+      uid: 2
+    expect: true
+  - channel: app
+    level: debug
+    template: User 5
+    fields:
+      uid: 1
+    expect: false
+  - channel: runtime
+    level: error
+    template: User 5
+    expect: false
+- name: include and exclude variables
+  profile: patterns
+  env:
+    LOG_STDERR: info
+    LOG_EXCLUDE: ^Health
+    LOG_STDERR_INCLUDE_SAVES: ^Saved
+  sink: stderr
+  cases:
+  - channel: x
+    level: info
+    template: Saved node
+    expect: true
+  - channel: x
+    level: info
+    template: Health saved
+    expect: false
+  - channel: x
+    level: info
+    template: Cron ran
+    expect: false
+- name: a "#" in a regex suffix needs a quoted pattern
+  profile: patterns
+  on_error: drop
+  env:
+    LOG_STDERR: 'info, ~"#\d+", hyper=warn/^GET #'
+  sink: stderr
+  diagnostics: [E_INVALID_ITEM]
+  cases:
+  - channel: x
+    level: info
+    template: 'Order #42'
+    expect: true
+  - channel: x
+    level: info
+    template: Order 42
+    expect: false
+- name: under block, an invalid include stops its sink
+  profile: patterns
+  on_error: block
+  env:
+    LOG_SINKS: stderr,file
+    LOG_STDERR: info, ~"(?=x)"
+    LOG_FILE: info
+    LOG_FILE_EXCLUDE: (?=y)
+  sinks: []
+  diagnostics: [E_INVALID_REGEX, E_INVALID_REGEX]
+- name: under block, an invalid global exclude stops every sink
+  profile: patterns
+  on_error: block
+  env:
+    LOG_SINKS: stderr,file
+    LOG_EXCLUDE: (?=x)
+  sinks: []
+  diagnostics: [E_INVALID_REGEX]
+- name: under drop, an invalid exclude is dropped
+  profile: patterns
+  on_error: drop
+  env:
+    LOG_STDERR: info
+    LOG_STDERR_EXCLUDE: (?=x)
+  sinks: [stderr]
+  sink: stderr
+  diagnostics: [E_INVALID_REGEX]
+  cases:
+  - channel: x
+    level: info
+    template: anything
+    expect: true
+- name: patterns match the template, not the message
+  profile: patterns
+  env:
+    LOG_STDERR: info, !~"^GET /health"
+  sink: stderr
+  cases:
+  - channel: http
+    level: info
+    template: '{method} {path}'
+    message: GET /health
+    expect: true
+  - channel: http
+    level: info
+    template: GET /health
+    message: GET /health
+    expect: false
+- name: without a template, patterns match the message
+  profile: patterns
+  env:
+    LOG_STDERR: info, !~"^GET /health"
+  sink: stderr
+  cases:
+  - channel: http
+    level: info
+    message: GET /health
+    expect: false
+  - channel: http
+    level: info
+    message: GET /orders
+    expect: true
+- name: a field named template is not the template
+  profile: patterns
+  env:
+    LOG_STDERR: info, !~"^GET /health"
+  sink: stderr
+  cases:
+  - channel: http
+    level: info
+    template: '{method} {path}'
+    fields:
+      template: GET /health
+    expect: true
+- name: patterns without fields
+  profile: patterns
+  implements: [core, patterns]
+  on_error: block
+  env:
+    LOG_STDERR: info, !~"^Health", app{uid=1}=debug
+  sink: stderr
+  diagnostics: [E_UNSUPPORTED]
+  cases:
+  - channel: x
+    level: info
+    template: Health check ok
+    expect: false
+  - channel: app
+    level: debug
+    fields:
+      uid: 1
+    expect: false
+  - channel: x
+    level: info
+    template: Saved node
+    expect: true
+- name: an empty pattern variable is disabled
+  profile: patterns
+  env:
+    LOG_STDERR: info
+    LOG_STDERR_EXCLUDE: ''
+  sink: stderr
+  diagnostics: []
+  cases:
+  - {channel: x, level: info, template: Health check ok, expect: true}
+- name: global and sink includes must both match
+  profile: patterns
+  env:
+    LOG_STDERR: info
+    LOG_INCLUDE: ^Order
+    LOG_STDERR_INCLUDE: paid$
+  sink: stderr
+  diagnostics: []
+  cases:
+  - {channel: x, level: info, template: Order 5 paid, expect: true}
+  - {channel: x, level: info, template: Order 5 failed, expect: false}
+  - {channel: x, level: info, template: Invoice paid, expect: false}
+- name: a regex suffix ends at the semicolon
+  profile: patterns
+  env:
+    LOG_SINKS: stderr,file
+    LOG: 'stderr: info, hyper=warn/^GET /api; file: error'
+  sink: file
+  diagnostics: []
+  cases:
+  - {channel: x, level: error, template: Saved, expect: true}
+  - {channel: x, level: warning, template: Saved, expect: false}
+- name: the subset refuses lookaround, backreferences, atomic groups and possessive quantifiers
+  profile: patterns
+  implements: [core, patterns]
+  on_error: drop
+  env:
+    LOG_STDERR: 'info, !~"a(?<=b)", !~"(a)\1", !~"(?>a)", !~"a++"'
+  sink: stderr
+  diagnostics: [E_INVALID_REGEX, E_INVALID_REGEX, E_INVALID_REGEX, E_INVALID_REGEX]
+  cases:
+  - {channel: x, level: info, template: ab, expect: true}
+- name: the subset refuses class operators and word-boundary escapes that engines read differently
+  profile: patterns
+  implements: [core, patterns]
+  on_error: drop
+  env:
+    LOG_STDERR: 'info, !~"[a&&b]", !~"[a--b]", !~"[a~~b]", !~"\<word\>"'
+  sink: stderr
+  diagnostics: [E_INVALID_REGEX, E_INVALID_REGEX, E_INVALID_REGEX, E_INVALID_REGEX]
+  cases:
+  - {channel: x, level: info, template: a word, expect: true}
+- name: a pattern inside the subset is valid
+  profile: patterns
+  implements: [core, patterns]
+  env:
+    LOG_STDERR: 'info, !~"(?i)^health [0-9]+$", !~"\bping\b"'
+  sink: stderr
+  diagnostics: []
+  cases:
+  - {channel: x, level: info, template: Health 12, expect: false}
+  - {channel: x, level: info, template: a ping now, expect: false}
+  - {channel: x, level: info, template: pinging, expect: true}
+- name: native dialect, no subset check, the engine decides
+  profile: patterns
+  implements: [core, patterns]
+  regex: native
+  env:
+    LOG_STDERR: 'info, !~"[a&&b]"'
+  sink: stderr
+  diagnostics: []
+  cases:
+  # Engines read [a&&b] differently; a template without a, b or & passes in all of them.
+  - {channel: x, level: info, template: Done, expect: true}
+- name: native dialect, a pattern no engine compiles is still invalid
+  profile: patterns
+  implements: [core, patterns]
+  regex: native
+  on_error: drop
+  env:
+    LOG_STDERR: 'info, !~"a("'
+  sink: stderr
+  diagnostics: [E_INVALID_REGEX]
+  cases:
+  - {channel: x, level: info, template: a(, expect: true}

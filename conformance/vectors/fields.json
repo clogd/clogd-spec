@@ -1,0 +1,632 @@
+[
+  {
+    "name": "optional field",
+    "profile": "fields",
+    "env": {
+      "LOG_STDERR": "warning, {?ip!~\"^10\\.\"}=debug"
+    },
+    "sink": "stderr",
+    "cases": [
+      {
+        "channel": "x",
+        "level": "debug",
+        "fields": {
+          "ip": "8.8.8.8"
+        },
+        "expect": true
+      },
+      {
+        "channel": "x",
+        "level": "debug",
+        "fields": {},
+        "expect": true
+      },
+      {
+        "channel": "x",
+        "level": "debug",
+        "fields": {
+          "ip": "10.0.0.1"
+        },
+        "expect": false
+      }
+    ]
+  },
+  {
+    "name": "vetoes and a sink switched off",
+    "profile": "fields",
+    "env": {
+      "LOG": "*:!{type=deprecation}; stderr:info; file:info",
+      "LOG_FILE": "off"
+    },
+    "sinks": [
+      "stderr",
+      "file"
+    ],
+    "sink": "stderr",
+    "cases": [
+      {
+        "channel": "x",
+        "level": "info",
+        "fields": {
+          "type": "deprecation"
+        },
+        "expect": false
+      },
+      {
+        "channel": "x",
+        "level": "info",
+        "fields": {
+          "type": "saved"
+        },
+        "expect": true
+      }
+    ]
+  },
+  {
+    "name": "a filtered rule on any channel traces one request",
+    "profile": "fields",
+    "env": {
+      "LOG_STDERR": "warning, runtime=error, *{request_id=abc}=debug"
+    },
+    "sink": "stderr",
+    "cases": [
+      {
+        "channel": "runtime",
+        "level": "debug",
+        "fields": {
+          "request_id": "abc"
+        },
+        "expect": true
+      },
+      {
+        "channel": "runtime",
+        "level": "debug",
+        "fields": {
+          "request_id": "xyz"
+        },
+        "expect": false
+      }
+    ]
+  },
+  {
+    "name": "blocks follow the name",
+    "profile": "fields",
+    "env": {
+      "LOG_STDERR": "warning, {uid=1}app=debug"
+    },
+    "sink": "stderr",
+    "diagnostics": [
+      "E_INVALID_FIELD_BLOCK"
+    ]
+  },
+  {
+    "name": "field blocks are never joined by |",
+    "profile": "fields",
+    "env": {
+      "LOG_STDERR": "warning, app{uid=1}|{uid=2}=debug"
+    },
+    "sink": "stderr",
+    "diagnostics": [
+      "E_INVALID_FIELD_BLOCK"
+    ]
+  },
+  {
+    "name": "escaped quote in a quoted value",
+    "profile": "fields",
+    "env": {
+      "LOG_STDERR": "warning, {query=~\"name=\\\"admin\\\"\"}=debug"
+    },
+    "sink": "stderr",
+    "cases": [
+      {
+        "channel": "db",
+        "level": "debug",
+        "fields": {
+          "query": "WHERE name=\"admin\""
+        },
+        "expect": true
+      },
+      {
+        "channel": "db",
+        "level": "debug",
+        "fields": {
+          "query": "WHERE name=\"guest\""
+        },
+        "expect": false
+      }
+    ]
+  },
+  {
+    "name": "numeric comparisons",
+    "profile": "fields",
+    "env": {
+      "LOG_STDERR": "warning, http{status>=500}=debug, {duration_ms>1000}=info"
+    },
+    "sink": "stderr",
+    "cases": [
+      {
+        "channel": "http",
+        "level": "debug",
+        "fields": {
+          "status": 503
+        },
+        "expect": true
+      },
+      {
+        "channel": "http",
+        "level": "debug",
+        "fields": {
+          "status": "502"
+        },
+        "expect": true
+      },
+      {
+        "channel": "http",
+        "level": "debug",
+        "fields": {
+          "status": 404
+        },
+        "expect": false
+      },
+      {
+        "channel": "x",
+        "level": "info",
+        "fields": {
+          "duration_ms": 1500.5
+        },
+        "expect": true
+      },
+      {
+        "channel": "x",
+        "level": "info",
+        "fields": {
+          "duration_ms": "slow"
+        },
+        "expect": false
+      },
+      {
+        "channel": "x",
+        "level": "info",
+        "expect": false
+      }
+    ]
+  },
+  {
+    "name": "comparison with a value that is not a number",
+    "profile": "fields",
+    "env": {
+      "LOG_STDERR": "warning, {status>=high}=debug"
+    },
+    "sink": "stderr",
+    "diagnostics": [
+      "E_INVALID_FIELD_FILTER"
+    ]
+  },
+  {
+    "name": "a colon inside a field block is not a separator",
+    "profile": "fields",
+    "env": {
+      "LOG": "stderr: warning, app{reason=see: docs}=debug"
+    },
+    "sink": "stderr",
+    "diagnostics": [],
+    "cases": [
+      {
+        "channel": "app",
+        "level": "debug",
+        "fields": {
+          "reason": "see: docs"
+        },
+        "expect": true
+      }
+    ]
+  },
+  {
+    "name": "numeric ranges",
+    "profile": "fields",
+    "env": {
+      "LOG_STDERR": "warning, http{status=500..599}=debug, http{status=200..299|304}=info, {duration_ms!=0..1000}=info"
+    },
+    "sink": "stderr",
+    "diagnostics": [],
+    "cases": [
+      {
+        "channel": "http",
+        "level": "debug",
+        "fields": {
+          "status": 503
+        },
+        "expect": true
+      },
+      {
+        "channel": "http",
+        "level": "debug",
+        "fields": {
+          "status": "599"
+        },
+        "expect": true
+      },
+      {
+        "channel": "http",
+        "level": "debug",
+        "fields": {
+          "status": 404
+        },
+        "expect": false
+      },
+      {
+        "channel": "http",
+        "level": "info",
+        "fields": {
+          "status": 304
+        },
+        "expect": true
+      },
+      {
+        "channel": "x",
+        "level": "info",
+        "fields": {
+          "duration_ms": 1500.5
+        },
+        "expect": true
+      },
+      {
+        "channel": "x",
+        "level": "info",
+        "fields": {
+          "duration_ms": 20
+        },
+        "expect": false
+      },
+      {
+        "channel": "x",
+        "level": "info",
+        "fields": {
+          "duration_ms": "slow"
+        },
+        "expect": true
+      }
+    ]
+  },
+  {
+    "name": "a quoted range is text",
+    "profile": "fields",
+    "env": {
+      "LOG_STDERR": "warning, {v=\"500..599\"}=debug"
+    },
+    "sink": "stderr",
+    "cases": [
+      {
+        "channel": "x",
+        "level": "debug",
+        "fields": {
+          "v": "500..599"
+        },
+        "expect": true
+      },
+      {
+        "channel": "x",
+        "level": "debug",
+        "fields": {
+          "v": 503
+        },
+        "expect": false
+      }
+    ]
+  },
+  {
+    "name": "a range with spaces is text",
+    "profile": "fields",
+    "env": {
+      "LOG_STDERR": "warning, {status=500 .. 599}=debug"
+    },
+    "sink": "stderr",
+    "diagnostics": [],
+    "cases": [
+      {
+        "channel": "x",
+        "level": "debug",
+        "fields": {
+          "status": 503
+        },
+        "expect": false
+      },
+      {
+        "channel": "x",
+        "level": "debug",
+        "fields": {
+          "status": "500 .. 599"
+        },
+        "expect": true
+      }
+    ]
+  },
+  {
+    "name": "an inverted numeric range",
+    "profile": "fields",
+    "env": {
+      "LOG_STDERR": "warning, {status=599..500}=debug"
+    },
+    "sink": "stderr",
+    "diagnostics": [
+      "E_INVALID_FIELD_FILTER"
+    ]
+  },
+  {
+    "name": "a \"#\" in a field value needs quotes",
+    "profile": "fields",
+    "on_error": "drop",
+    "env": {
+      "LOG_STDERR": "warning, {color=#fff}=debug, {tag=\"#x\"}=info"
+    },
+    "sink": "stderr",
+    "diagnostics": [
+      "E_INVALID_ITEM"
+    ],
+    "cases": [
+      {
+        "channel": "x",
+        "level": "info",
+        "fields": {
+          "tag": "#x"
+        },
+        "expect": true
+      }
+    ]
+  },
+  {
+    "name": "under block, an invalid field filter in a veto stops its sink",
+    "profile": "fields",
+    "on_error": "block",
+    "env": {
+      "LOG_SINKS": "stderr,file",
+      "LOG_STDERR": "info, !{status>=high}",
+      "LOG_FILE": "info"
+    },
+    "sinks": [
+      "file"
+    ],
+    "diagnostics": [
+      "E_INVALID_FIELD_FILTER"
+    ]
+  },
+  {
+    "name": "a field named message is the record's own field",
+    "profile": "fields",
+    "env": {
+      "LOG_STDERR": "info, !{message=~\"^GET /health\"}"
+    },
+    "sink": "stderr",
+    "cases": [
+      {
+        "channel": "http",
+        "level": "info",
+        "message": "GET /health",
+        "expect": true
+      },
+      {
+        "channel": "http",
+        "level": "info",
+        "message": "GET /health",
+        "fields": {
+          "message": "GET /health"
+        },
+        "expect": false
+      }
+    ]
+  },
+  {
+    "name": "a channel veto with a field block",
+    "profile": "fields",
+    "env": {
+      "LOG_STDERR": "info, !app{uid=1}"
+    },
+    "sink": "stderr",
+    "cases": [
+      {
+        "channel": "app",
+        "level": "info",
+        "fields": {
+          "uid": 1
+        },
+        "expect": false
+      },
+      {
+        "channel": "app",
+        "level": "info",
+        "fields": {
+          "uid": 2
+        },
+        "expect": true
+      },
+      {
+        "channel": "runtime",
+        "level": "info",
+        "fields": {
+          "uid": 1
+        },
+        "expect": true
+      }
+    ]
+  },
+  {
+    "name": "a filtered rule cannot pass a vetoed channel",
+    "profile": "fields",
+    "env": {
+      "LOG_STDERR": "warning, *{request_id=abc}=debug, !runtime"
+    },
+    "sink": "stderr",
+    "cases": [
+      {
+        "channel": "runtime",
+        "level": "error",
+        "fields": {
+          "request_id": "abc"
+        },
+        "expect": false
+      },
+      {
+        "channel": "app",
+        "level": "debug",
+        "fields": {
+          "request_id": "abc"
+        },
+        "expect": true
+      }
+    ]
+  },
+  {
+    "name": "presence and absence as rules",
+    "profile": "fields",
+    "env": {
+      "LOG_STDERR": "warning, {user}=debug, {!user}=info"
+    },
+    "sink": "stderr",
+    "cases": [
+      {
+        "channel": "x",
+        "level": "debug",
+        "fields": {
+          "user": 5
+        },
+        "expect": true
+      },
+      {
+        "channel": "x",
+        "level": "debug",
+        "expect": false
+      },
+      {
+        "channel": "x",
+        "level": "info",
+        "expect": true
+      }
+    ]
+  },
+  {
+    "name": "not equal to a glob",
+    "profile": "fields",
+    "env": {
+      "LOG_STDERR": "warning, {env!=prod*}=debug"
+    },
+    "sink": "stderr",
+    "cases": [
+      {
+        "channel": "x",
+        "level": "debug",
+        "fields": {
+          "env": "acc"
+        },
+        "expect": true
+      },
+      {
+        "channel": "x",
+        "level": "debug",
+        "fields": {
+          "env": "production"
+        },
+        "expect": false
+      },
+      {
+        "channel": "x",
+        "level": "debug",
+        "expect": false
+      }
+    ]
+  },
+  {
+    "name": "dotted paths and booleans",
+    "profile": "fields",
+    "env": {
+      "LOG_STDERR": "warning, {user.admin=true}=debug"
+    },
+    "sink": "stderr",
+    "cases": [
+      {
+        "channel": "x",
+        "level": "debug",
+        "fields": {
+          "user": {
+            "admin": true
+          }
+        },
+        "expect": true
+      },
+      {
+        "channel": "x",
+        "level": "debug",
+        "fields": {
+          "user": {
+            "admin": false
+          }
+        },
+        "expect": false
+      }
+    ]
+  },
+  {
+    "name": "an optional range",
+    "profile": "fields",
+    "env": {
+      "LOG_STDERR": "warning, {?status=200..299}=debug"
+    },
+    "sink": "stderr",
+    "cases": [
+      {
+        "channel": "x",
+        "level": "debug",
+        "expect": true
+      },
+      {
+        "channel": "x",
+        "level": "debug",
+        "fields": {
+          "status": 204
+        },
+        "expect": true
+      },
+      {
+        "channel": "x",
+        "level": "debug",
+        "fields": {
+          "status": 503
+        },
+        "expect": false
+      }
+    ]
+  },
+  {
+    "name": "field regexes use the subset too",
+    "profile": "fields",
+    "implements": [
+      "core",
+      "fields"
+    ],
+    "on_error": "drop",
+    "env": {
+      "LOG_STDERR": "warning, app{path=~\"^/admin(?!/login)\"}=debug"
+    },
+    "sink": "stderr",
+    "diagnostics": [
+      "E_INVALID_REGEX"
+    ],
+    "cases": [
+      {
+        "channel": "app",
+        "level": "debug",
+        "fields": {
+          "path": "/admin/users"
+        },
+        "expect": false
+      },
+      {
+        "channel": "app",
+        "level": "warning",
+        "fields": {
+          "path": "/admin/users"
+        },
+        "expect": true
+      }
+    ]
+  }
+]

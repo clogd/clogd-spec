@@ -1,0 +1,5 @@
+# JitPack builds the Java artifact from a git tag: com.github.clogd:clogd-spec:v0.1.0
+jdk:
+  - openjdk17
+install:
+  - mvn -B -f packages/java/pom.xml install -DskipTests

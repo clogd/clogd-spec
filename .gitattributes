@@ -1,0 +1,21 @@
+# Dist archives (Packagist, GitHub downloads) hold the PHP helper, the built vectors, the schema,
+# the grammar, the README and the license: no YAML sources, spec text, build script or other languages.
+/conformance/build.py        export-ignore
+/conformance/vectors/*.yaml  export-ignore
+/spec/*.md                   export-ignore
+/.gitignore                  export-ignore
+/.editorconfig               export-ignore
+/.gitattributes              export-ignore
+/.github                     export-ignore
+/packages/php/SpecTest.php   export-ignore
+/packages/js                 export-ignore
+/packages/rust               export-ignore
+/packages/python             export-ignore
+/packages/java               export-ignore
+/package.json                export-ignore
+/Cargo.toml                  export-ignore
+/pyproject.toml              export-ignore
+/go.mod                      export-ignore
+/spec.go                     export-ignore
+/spec_test.go                export-ignore
+/jitpack.yml                 export-ignore

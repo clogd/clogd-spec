@@ -1,0 +1,324 @@
+(*
+  CLOGD — Compact Log Directives
+  Grammar, version 0.1.0-draft
+  Notation: ISO/IEC 14977 EBNF.
+
+  Lexical rules not expressed below:
+
+  1. Whitespace, including line breaks, around every token and separator
+     is ignored. Whitespace inside a name, channel, segment or bare value
+     is kept ("not found"); a line break there is not allowed
+     (rule 17).
+  2. Separators only count at the top level of their context: inside
+     "[ ]", "{ }" and '" "' the outer separators are ordinary characters.
+     From loosest to tightest:
+       ";"  sections            (LOG only)
+       ":"  keys → directive    (first top-level occurrence; later
+                                 colons are name characters, rule 17)
+       ","  items / filters
+       "="  target → level      (last top-level occurrence)
+       "|"  multiple            (keys, names, values)
+  3. A target is its names, then at most one span block "[ ]", then at
+     most one field block "{ }", in that order. Parsers find the blocks by
+     scanning back from the end of the target, bracket- and quote-aware.
+     Brackets and braces have no other meaning: globs are "*" and "?"
+     only, and channel names never contain "[", "]", "{" or "}".
+  4. Sink, group, context and level names are ASCII (ascii-name), else
+     E_INVALID_NAME. They are compared case-insensitively, with "-" and
+     "_" the same: my-sink, my_sink and MY-SINK are one name. Channels,
+     span names, field names and values are UTF-8 and compared per code
+     point, case-sensitive, without Unicode normalisation.
+  5. In quoted text, \" stands for a quote and \\ for a backslash; any
+     other backslash is kept as written (a regex's \. needs no doubling).
+  6. Regex patterns are written bare (no delimiters, inline flags only)
+     and matched unanchored. By default they use the RE2-compatible
+     subset, what RE2 and PCRE read the same way (spec, Core); a pattern
+     outside it is E_INVALID_REGEX. An implementation MAY offer a native
+     dialect, set in code: its engine alone decides, and the opt-in lint
+     reports patterns outside the subset as W_NONPORTABLE_REGEX.
+  7. A leading "!" starts a veto: channel names, "[" or "{" follow.
+     Channel, sink and group names never start with "!". A leading "~" or "!~" is a pattern item
+     (rule 18). Unquoted names never contain "~" or "/".
+
+  Positional default:
+
+  8. The lead of a directive is its first item. A lead that is a single
+     bare word (no "=", "|", "@", "[", "{", "!", "~", quotes) is ALWAYS a default level,
+     never a channel. If it is not a known level name, it is reported as
+     E_UNKNOWN_LEVEL and dropped. Every other bare item is a channel.
+  9. "Lead" applies per directive: each LOG section, each LOG_<SINK>,
+     LOG_GROUP_<NAME> value, each @name section. LOG_LEVEL is an
+     implicit first directive of every sink: a lone lead.
+     Implementations concatenate parsed item lists, never raw strings,
+     so every directive can set its own default; the last one wins.
+
+  Levels:
+
+ 10. Levels are names on the OpenTelemetry SeverityNumber scale (1-24,
+     higher = more severe); a record passes when its severity is at least
+     the threshold. A level range min..max passes severities from min up to,
+     not including, the next canonical level above max; "off" is not
+     allowed in a range and max below min is E_INVALID_LEVEL_RANGE.
+     LOG_LEVEL takes one level name, no range. The canonical names below
+     are valid everywhere.
+     Implementations MAY declare additional level names with a severity
+     number; they MUST NOT redefine canonical names or aliases. Which
+     level-names are valid is checked after parsing, not by this grammar.
+
+  Vetoes and pattern variables:
+
+ 11. A veto drops every record of its channels (any channel when it
+     names none) that matches its blocks (span block AND field block);
+     several vetoes are OR'd. A veto names channels, never groups
+     (E_INVALID_ITEM), and has no level or directive pattern. It acts after rule
+     evaluation, regardless of rule specificity. Vetoes are not allowed in
+     group definitions (E_VETO_IN_GROUP); pattern items are (rule 18).
+ 12. Each exclude variable is its own veto on the template. Include
+     variables of one scope (global, or one sink) are OR'd into a single
+     veto; every scope that has includes must be satisfied. An empty
+     pattern variable disables that pattern and overrides defaults; any
+     other empty variable counts as unset.
+
+  Variable names:
+
+ 13. Variables are looked up by name, compared in uppercase: the fixed
+     names, LOG_<SINK> and the declared options of each active sink, and
+     LOG_GROUP_<NAME> of each referenced group. Only pattern variables
+     are found by prefix (INCLUDE_ and EXCLUDE_, globally and after each
+     active sink). No other name is read; reporting unread names as
+     W_UNKNOWN_VARIABLE is an opt-in lint. Sinks named sinks, context,
+     level, group, include, exclude or clogd, or starting with include_
+     or exclude_, are rejected (E_RESERVED_SINK).
+
+  Context:
+
+ 14. The context is an optional identifier fixed per process ("web",
+     "cli" or another), set by the integration or by LOG_CONTEXT, never
+     inferred. When set, it selects LOG_SINKS_<CONTEXT>; it is not a field.
+
+  Reserved names:
+
+ 15. Names under CLOGD_ are reserved for meta settings in a later
+     version; none are defined, and none are read.
+
+  Active sinks:
+
+ 16. The active set is LOG_SINKS_<CONTEXT> (only when a context is set),
+     else LOG_SINKS, else the sinks named in LOG sections, else implementation-defined. A section
+     never adds a sink when LOG_SINKS or LOG_SINKS_<CONTEXT> sets it. A
+     sink whose effective directive can pass no record MUST NOT be built.
+
+  Layout:
+
+ 17. Sections are always separated by ";". Line breaks are only
+     whitespace, so indentation and line layout have no meaning.
+     Blank lines and comment lines (section 6) are ignored like
+     whitespace. Anywhere else outside quotes "#" is reserved, also in a
+     regex suffix (E_INVALID_ITEM): quote a name, value or pattern with
+     "#". There are no end-of-line comments yet. A line break inside
+     a name, channel or unquoted value, or a top-level ":" followed by
+     whitespace or the end of an item (usually a missing ";"), is
+     E_MISSING_SEPARATOR. Any other ":" after a section's key is part of
+     a name: hyper::proto, app:db. A quoted channel name is an exact name,
+     never a glob; quotes cover the whole name, else E_INVALID_ITEM.
+
+  Patterns:
+
+ 18. A pattern item applies to the whole sink. "!~P" is a veto on
+     records whose template matches P; every "~P" joins the sink's include veto (rule 12),
+     OR'd with its include variables and with "~" items from other
+     directives. Pattern items carry no level (E_INVALID_ITEM), are
+     allowed in group definitions and not in LOG_LEVEL.
+ 19. A directive pattern narrows its directive: T{f=v}~P=level
+     applies to records of T with f=v whose template matches P, and
+     "!~P" to those whose template does not. The template is not a
+     field. Several are AND'd; each counts as one filter in rule
+     selection. It selects records and never drops them by itself.
+ 20. The regex suffix ("/" at the end of a directive, as in RUST_LOG) is
+     removed before items are parsed: everything after the first "/"
+     outside quotes, brackets and braces, up to the end of the directive,
+     trimmed and taken literally. It is the same as a final item ~"…".
+ 21. A span block tests every span around the record, innermost first;
+     one matching span is enough, and the filters in its braces refer to
+     that span's fields. A span block without a name, "[{…}]", tests any
+     span, as in RUST_LOG. Field blocks test only the record's own
+     fields; span fields are tested only in span blocks. Adapters supply
+     the spans; for loggers without spans they MAY derive them from
+     record data, in an implementation-defined way. Without spans, span
+     blocks never match. A span name with "=", "~" or "|" is
+     E_INVALID_FIELD_BLOCK.
+ 22. "|" never joins blocks. For OR across blocks, write several
+     rules ("{a=1}=debug, {b=2}=debug"), several vetoes, or a group.
+*)
+
+
+(* ── 0. Variable names ───────────────────────────────────────────── *)
+
+variable-name   = log-name
+                | prefix , rest ;
+log-name        = ? the prefix without its trailing "_" ? ;
+                                                        (* LOG                               *)
+prefix          = ? "LOG_", unless configured ? ;
+
+rest            = "SINKS" , [ "_" , ident ]             (* SINKS, SINKS_CLI                  *)
+                | "CONTEXT" | "LEVEL"
+                | pattern-kind , [ "_" , ident ]        (* INCLUDE, EXCLUDE_DEPRECATIONS     *)
+                | "GROUP_" , ident                      (* GROUP_AUDIT                       *)
+                | sink-ident , [ "_" , sink-suffix ] ;  (* STDERR, STDERR_FORMAT             *)
+sink-suffix     = pattern-kind , [ "_" , ident ]        (* SENTRY_INCLUDE_TIMEOUTS           *)
+                | option-ident ;                        (* anything else: an option          *)
+pattern-kind    = "INCLUDE" | "EXCLUDE" ;
+sink-ident      = ident ;                               (* an active sink                    *)
+option-ident    = ident ;                               (* declared by the sink; not
+                                                           INCLUDE/EXCLUDE[_…]               *)
+ident           = ident-char , { ident-char | "_" } ;
+ident-char      = ? "A" to "Z" or "0" to "9" ? ;
+
+
+(* ── 1. Variable values ──────────────────────────────────────────── *)
+
+log-value       = [ section ] , { ";" , [ section ] } ; (* LOG; empty sections are ignored   *)
+directive-value = directive ;                           (* LOG_<SINK>, LOG_GROUP_<NAME>      *)
+level-value     = level-name ;                          (* LOG_LEVEL: base for every sink;
+                                                           no range                          *)
+sink-list-value = [ ascii-name , { "," , ascii-name } ] ;
+                                                        (* LOG_SINKS, LOG_SINKS_<CONTEXT>:
+                                                           the set of active sinks           *)
+context-value   = ascii-name ;                          (* LOG_CONTEXT                       *)
+pattern-value   = [ pattern ] ;                         (* LOG_[<SINK>_]INCLUDE[_<NAME>],
+                                                           LOG_[<SINK>_]EXCLUDE[_<NAME>];
+                                                           empty = pattern disabled          *)
+
+
+(* ── 2. Sections (LOG) ───────────────────────────────────────────── *)
+
+section         = keys , ":" , directive ;              (* each section is one directive     *)
+keys            = sink-keys | group-keys ;              (* never mixed                       *)
+sink-keys       = sink-key , { "|" , sink-key } ;
+sink-key        = ascii-name | "*" ;                    (* "*" = every active sink           *)
+group-keys      = group-ref , { "|" , group-ref } ;
+group-ref       = "@" , ascii-name ;
+
+
+(* ── 3. Directives ───────────────────────────────────────────────── *)
+
+directive       = [ lead ] , { "," , [ item ] } ,
+                  [ regex-suffix ] ;                    (* empty items are ignored           *)
+lead            = default-level                         (* single bare word: always a level  *)
+                | item ;
+default-level   = level ;
+level           = level-name , [ ".." , level-name ] ;  (* min..max: both ends included      *)
+item            = veto
+                | pattern-item
+                | target , { directive-pattern } , [ "=" , level ] ;
+                                                        (* no level: "all" in a directive,
+                                                           the group default in a group      *)
+veto            = "!" , names , [ blocks ]              (* drop those channels, or their
+                                                           records that match the blocks;
+                                                           no group-ref                      *)
+                | "!" , blocks ;                        (* drop when the blocks match        *)
+pattern-item    = pattern-op , item-pattern ;           (* whole sink: include / exclude     *)
+directive-pattern = pattern-op , item-pattern ;         (* this directive: template filter   *)
+pattern-op      = "~" | "!~" ;
+item-pattern    = quoted | bare-item-pattern ;
+bare-item-pattern = pattern-char , { pattern-char } ;
+regex-suffix    = "/" , { suffix-char } ;               (* to the end of the directive,
+                                                           taken literally                   *)
+target          = names , [ blocks ]
+                | blocks ;                              (* blocks only: any channel; names'
+                                                           all names share the blocks        *)
+names           = target-name , { "|" , target-name } ;
+target-name     = group-ref | channel ;
+channel         = name-char , { name-char }             (* exact name, or glob with * ?      *)
+                | quoted ;                              (* exact name, any characters        *)
+
+
+(* ── 4. Field filters ────────────────────────────────────────────── *)
+
+blocks          = span-block , [ field-block ]          (* both must match                   *)
+                | field-block ;
+span-block      = "[" , span-name , [ field-block ] , "]"
+                                                        (* a span around the record          *)
+                | "[" , field-block , "]" ;             (* any span                          *)
+field-block     = "{" , filter , { "," , filter } , "}" ;
+                                                        (* AND; the record's own fields      *)
+span-name       = quoted | span-char , { span-char } ;  (* glob allowed                      *)
+filter          = presence | comparison | numeric | match ;
+presence        = [ "!" ] , field ;                     (* present / absent                  *)
+comparison      = [ "?" ] , field , ( "=" | "!=" ) , operand , { "|" , operand } ;
+operand         = range                                 (* a bare value that is a range is
+                                                           always a range; quoted it is text *)
+                | value ;
+range           = ? number , ".." , number, with no whitespace in between ? ;
+                                                        (* numeric, both ends included; min
+                                                           above max: E_INVALID_FIELD_FILTER *)
+numeric         = [ "?" ] , field , ( "<=" | ">=" | "<" | ">" ) , number ;
+                                                        (* numeric order; a field that is
+                                                           not a number never matches        *)
+match           = [ "?" ] , field , ( "=~" | "!~" ) , pattern ;
+                                                        (* "?": a missing field counts as a
+                                                           match                             *)
+field           = segment , { "." , segment } ;         (* a field of the record; no name
+                                                           is reserved                       *)
+segment         = segment-char , { segment-char } ;
+
+value           = quoted | bare-value ;                 (* exact, or glob if it has * ?      *)
+bare-value      = value-char , { value-char } ;
+
+pattern         = quoted | bare-pattern ;               (* quote any pattern that contains
+                                                           , | [ ] { }                       *)
+bare-pattern    = value-char , { value-char } ;
+
+
+(* ── 5. Levels ───────────────────────────────────────────────────── *)
+
+level-name      = ascii-name ;                          (* canonical-level, or a name the
+                                                           implementation declares           *)
+
+canonical-level =                                       (* severity on the OTel scale:       *)
+                  "off" | "none"                        (*   above every level               *)
+                | "all"                                 (*    1                              *)
+                | "trace"                               (*    1                              *)
+                | "debug"                               (*    5                              *)
+                | "info"                                (*    9                              *)
+                | "notice"                              (*   10                              *)
+                | "warning" | "warn"                    (*   13                              *)
+                | "error" | "err"                       (*   17                              *)
+                | "critical" | "crit"                   (*   18                              *)
+                | "alert"                               (*   19                              *)
+                | "emergency" | "emerg" | "fatal" ;     (*   21                              *)
+                                                        (* the syslog column of OTel's example
+                                                           mappings, Logs Data Model,
+                                                           Appendix B                        *)
+
+
+(* ── 6. Lexical ──────────────────────────────────────────────────── *)
+
+name            = name-char , { name-char } ;
+ascii-name      = letter , { letter | digit } ,
+                  { ( "_" | "-" ) , ( letter | digit ) , { letter | digit } } ;
+                                                        (* "-" and "_" are the same; no case;
+                                                           never last, never two in a row    *)
+letter          = ? "A" to "Z" or "a" to "z" ? ;
+digit           = ? "0" to "9" ? ;
+number          = [ "-" ] , digit , { digit } , [ "." , digit , { digit } ] ;
+quoted          = '"' , { quoted-char | escape } , '"' ;
+escape          = "\" , ( '"' | "\" ) ;                 (* \" and \\; other backslashes are
+                                                           ordinary quoted-chars             *)
+
+name-char       = ? any character except ; , = | [ ] { } " ~ / # ? ;
+                                                        (* ":" before whitespace: rule 17    *)
+pattern-char    = ? any character except whitespace and ~ / : ; , = | [ ] { } " # ? ;
+suffix-char     = ? any character except ; # ? ;        (* ";" only ends it in LOG           *)
+segment-char    = ? any character except . , = ! ~ ? < > | [ ] { } " # ? ;
+value-char      = ? any character except , | [ ] { } " # ? ;
+span-char       = ? any character except whitespace and = ~ , | [ ] { } " ! # ? ;
+quoted-char     = ? any character except " and an escape ? ;
+line-break      = ? LF or CR LF ? ;
+whitespace      = ? space or horizontal tab ? | line-break ;
+blank-line      = { whitespace - line-break } , line-break ;
+comment-line    = { whitespace - line-break } , "#" , { comment-char } , line-break ;
+comment-char    = ? any character except LF and CR ? ;
+                                                        (* whitespace, blank-line and
+                                                           comment-line may occur between any
+                                                           two tokens and are ignored        *)
