@@ -20,3 +20,6 @@
 /spec.go                     export-ignore
 /spec_test.go                export-ignore
 /jitpack.yml                 export-ignore
+
+# GitHub's language bar: count the grammar, which Linguist otherwise treats as data.
+*.ebnf linguist-detectable
