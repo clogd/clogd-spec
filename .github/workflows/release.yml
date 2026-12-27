@@ -2,7 +2,8 @@ name: Release
 
 # A version tag publishes the packages, after the full CI run passes. The registries trust this
 # workflow and the release environment (trusted publishing), so no tokens are stored. Packagist, the
-# Go module proxy and JitPack pick up the tag themselves.
+# Go module proxy and JitPack pick up the tag themselves. A version that is already on a registry,
+# published by hand or by an earlier run, is skipped with a warning, so a failed release can be re-run.
 
 on:
   push:
@@ -19,9 +20,38 @@ jobs:
     permissions:
       contents: read
 
+  published:
+    name: Already published
+    runs-on: ubuntu-latest
+    permissions: {}
+    outputs:
+      npm: ${{ steps.check.outputs.npm }}
+      crates: ${{ steps.check.outputs.crates }}
+      pypi: ${{ steps.check.outputs.pypi }}
+    steps:
+      - id: check
+        shell: sh
+        run: |
+          set -eu
+          version=${GITHUB_REF_NAME#v}
+          check() { # output, registry, URL that answers 200 for a published version and 404 otherwise
+            status=$(curl -sS -o /dev/null -w '%{http_code}' -A 'clogd-spec release (https://github.com/clogd/clogd-spec)' "$3")
+            case $status in
+              200)
+                echo "::warning title=$2::$version is already on $2; this run does not publish it."
+                echo "$1=true" >> "$GITHUB_OUTPUT" ;;
+              404) echo "$1=false" >> "$GITHUB_OUTPUT" ;;
+              *) echo "$2 answered $status; cannot tell whether $version is published." >&2; exit 1 ;;
+            esac
+          }
+          check npm npm "https://registry.npmjs.org/@clogd%2fspec/$version"
+          check crates crates.io "https://crates.io/api/v1/crates/clogd-spec/$version"
+          check pypi PyPI "https://pypi.org/pypi/clogd-spec/$version/json"
+
   npm:
     name: npm
-    needs: ci
+    needs: [ci, published]
+    if: needs.published.outputs.npm == 'false'
     runs-on: ubuntu-latest
     environment: release
     permissions:
@@ -39,7 +69,8 @@ jobs:
 
   crates:
     name: crates.io
-    needs: ci
+    needs: [ci, published]
+    if: needs.published.outputs.crates == 'false'
     runs-on: ubuntu-latest
     environment: release
     permissions:
@@ -56,7 +87,8 @@ jobs:
 
   pypi:
     name: PyPI
-    needs: ci
+    needs: [ci, published]
+    if: needs.published.outputs.pypi == 'false'
     runs-on: ubuntu-latest
     environment: release
     permissions:
