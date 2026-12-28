@@ -2,6 +2,7 @@
 
 import json
 import unittest
+from importlib.resources import files
 from pathlib import Path
 
 import clogd_spec
@@ -20,6 +21,10 @@ class ClogdSpecTest(unittest.TestCase):
             self.assertIsInstance(json.loads(text), list, name)
         self.assertIn("CLOGD conformance vectors", clogd_spec.schema())
         self.assertIn("Compact Log Directives", clogd_spec.grammar())
+
+    def test_the_package_is_typed(self):
+        """PEP 561: type checkers use the package's annotations."""
+        self.assertTrue(files("clogd_spec").joinpath("py.typed").is_file())
 
 
 if __name__ == "__main__":

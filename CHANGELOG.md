@@ -9,6 +9,10 @@ change the meaning of a value.
 
 ## [Unreleased]
 
+### Added
+
+- The Python package ships `py.typed`, so type checkers use its annotations.
+
 ## [0.1.0] - 2026-12-24
 
 ### Added
